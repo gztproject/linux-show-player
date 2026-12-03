@@ -45,11 +45,19 @@ class Artnet(TimecodeProtocol):
         except OLADNotRunningException as e:
             raise e
 
-        self.__last_time = -1
+        # Time of the last timecode sent, None if there isn't one
+        self.__last_time = None
 
     def send(self, fmt, time, track=-1):
-        if self.__last_time + fmt.value >= time:
-            return
+        # A new timecode is sent only when at least one frame has passed, until
+        # then there is nothing to do (and it's not an error).
+        # If the time moves backward (e.g. a cue is restarted) the last time
+        # doesn't matter, and the new timecode is sent right away.
+        if (
+            self.__last_time is not None
+            and 0 <= time - self.__last_time < fmt.value
+        ):
+            return True
 
         hours, minutes, seconds, millis = time_tuple(time)
         frame = int(millis / fmt.value)
@@ -78,5 +86,5 @@ class Artnet(TimecodeProtocol):
         return True
 
     def finalize(self):
-        self.__last_time = -1
+        self.__last_time = None
         self.__client = None
